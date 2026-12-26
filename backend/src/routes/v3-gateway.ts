@@ -103,7 +103,11 @@ function isBlockedAddress(ip: string): boolean {
   return true; // unparseable — fail closed
 }
 
-async function assertSafeUpstream(rawUrl: string): Promise<void> {
+/**
+ * Resolve and validate an upstream URL, returning the address that passed the
+ * SSRF check (#1949).
+ */
+async function resolveSafeUpstream(rawUrl: string): Promise<{ url: URL; address: string; family: number }> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -125,9 +129,9 @@ async function assertSafeUpstream(rawUrl: string): Promise<void> {
     if (isBlockedAddress(hostname)) {
       throw new Error('upstreamBaseUrl resolves to a blocked address');
     }
-    return;
+    return { url, address: hostname, family: isIP(hostname) };
   }
-  let addresses: { address: string }[];
+  let addresses: { address: string; family?: number }[];
   try {
     addresses = await lookup(hostname, { all: true });
   } catch {
@@ -141,6 +145,12 @@ async function assertSafeUpstream(rawUrl: string): Promise<void> {
       throw new Error('upstreamBaseUrl resolves to a blocked address');
     }
   }
+  const chosen = addresses[0];
+  return { url, address: chosen.address, family: chosen.family ?? isIP(chosen.address) };
+}
+
+async function assertSafeUpstream(rawUrl: string): Promise<void> {
+  await resolveSafeUpstream(rawUrl);
 }
 
 const registerProviderSchema = z.object({
@@ -382,6 +392,8 @@ const rateLimitPolicySchema = z
 const registryReader = new InMemoryAgentRegistryReader();
 const providerStore = new InMemoryProviderStore();
 const scopeEnforcer = new ScopeEnforcer(registryReader);
+const MAX_UPSTREAM_REDIRECTS = 3;
+
 const upstreamCaller: UpstreamCaller = {
   async call({ upstreamBaseUrl, method, path, body }) {
     const runtimeFetch = (globalThis as unknown as { fetch?: (...args: any[]) => Promise<any> }).fetch;
@@ -393,52 +405,84 @@ const upstreamCaller: UpstreamCaller = {
 
     // Origin guard (#1950): the assembled target must stay on the provider's
     // registered host. A protocol-relative or absolute path that slipped
-    // through validation would silently point elsewhere — this is the last
-    // line of defence.
+    // through validation would silently point elsewhere.
     if (target.origin !== base.origin) {
       throw new Error(
         `upstream target origin ${target.origin} does not match registered origin ${base.origin}`,
       );
     }
 
-    const response = await runtimeFetch(target.toString(), {
-      method: method.toUpperCase(),
-      headers: { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    let currentUrl = target.toString();
+    let currentMethod = method.toUpperCase();
+    let currentBody = body;
 
-    // Read the body exactly once — a consumed body stream cannot be read
-    // again, so the try/json + catch/text pattern is broken for any
-    // non-JSON upstream (#1952).
-    const rawContentType = response.headers?.get?.('content-type') ?? '';
-    // Normalise to the bare media type, no parameters (e.g. strip "; charset=utf-8").
-    const contentType = rawContentType.split(';')[0].trim().toLowerCase() || undefined;
+    for (let hop = 0; hop <= MAX_UPSTREAM_REDIRECTS; hop += 1) {
+      // Re-check the target on every call and every redirect hop (#1949).
+      await resolveSafeUpstream(currentUrl);
 
-    let payload: unknown;
-    if (response.status === 204 || response.status === 304) {
-      // No-Content / Not-Modified: body is empty by spec; don't attempt to read it.
-      payload = null;
-    } else if (contentType?.includes('json')) {
-      // Read as text then parse so a malformed JSON body becomes a thrown
-      // SyntaxError rather than a "Body is unusable" error on a double-read.
-      const text = await response.text();
-      payload = text.length === 0 ? null : JSON.parse(text);
-    } else if (
-      contentType !== undefined &&
-      (contentType.startsWith('text/') || contentType === 'application/xml' || contentType === 'application/x-www-form-urlencoded')
-    ) {
-      payload = await response.text();
-    } else {
-      // Binary or unknown — read into a Buffer so it passes through unchanged.
-      const ab = await response.arrayBuffer();
-      payload = Buffer.from(ab);
+      const response = await runtimeFetch(currentUrl, {
+        method: currentMethod,
+        headers: { 'content-type': 'application/json' },
+        body: currentBody === undefined ? undefined : JSON.stringify(currentBody),
+        // Never follow redirects automatically: a public upstream could
+        // answer 302 Location: http://10.0.0.5/ and we would follow it.
+        redirect: 'manual',
+      });
+
+      const status = response.status;
+      if (status >= 300 && status < 400 && status !== 304) {
+        const location = response.headers?.get?.('location');
+        if (!location) {
+          throw new Error('upstream returned a redirect without a Location header');
+        }
+        if (hop === MAX_UPSTREAM_REDIRECTS) {
+          throw new Error('upstream redirected too many times');
+        }
+        // Resolve the redirect target relative to the current URL, then loop
+        // so the next hop is re-validated by `resolveSafeUpstream`.
+        currentUrl = new URL(location, currentUrl).toString();
+        if (status === 303 || ((status === 301 || status === 302) && currentMethod !== 'GET' && currentMethod !== 'HEAD')) {
+          currentMethod = 'GET';
+          currentBody = undefined;
+        }
+        continue;
+      }
+
+      // Read the body exactly once — a consumed body stream cannot be read
+      // again, so the try/json + catch/text pattern is broken for any
+      // non-JSON upstream (#1952).
+      const rawContentType = response.headers?.get?.('content-type') ?? '';
+      // Normalise to the bare media type, no parameters (e.g. strip "; charset=utf-8").
+      const contentType = rawContentType.split(';')[0].trim().toLowerCase() || undefined;
+
+      let payload: unknown;
+      if (status === 204 || status === 304) {
+        // No-Content / Not-Modified: body is empty by spec; don't attempt to read it.
+        payload = null;
+      } else if (contentType?.includes('json')) {
+        // Read as text then parse so a malformed JSON body becomes a thrown
+        // SyntaxError rather than a "Body is unusable" error on a double-read.
+        const text = await response.text();
+        payload = text.length === 0 ? null : JSON.parse(text);
+      } else if (
+        contentType !== undefined &&
+        (contentType.startsWith('text/') || contentType === 'application/xml' || contentType === 'application/x-www-form-urlencoded')
+      ) {
+        payload = await response.text();
+      } else {
+        // Binary or unknown — read into a Buffer so it passes through unchanged.
+        const ab = await response.arrayBuffer();
+        payload = Buffer.from(ab);
+      }
+
+      return {
+        status,
+        body: payload,
+        contentType,
+      };
     }
 
-    return {
-      status: response.status,
-      body: payload,
-      contentType,
-    };
+    throw new Error('upstream redirected too many times');
   },
 };
 
@@ -1091,4 +1135,5 @@ export {
   rateLimiter,
   meter,
   providerStore,
+  resolveSafeUpstream,
 };
