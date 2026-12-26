@@ -93,6 +93,21 @@ export interface PaidFetchConfig {
   gatewayPublicKey?: string;
   /** Custom fetch implementation (defaults to global fetch). */
   fetchImpl?: typeof fetch;
+  /**
+   * Optional spend ceiling for this paid-fetch instance, in the asset's minor
+   * units. A payment that would push the running total past it throws
+   * `BudgetExceededError` before anything is signed.
+   */
+  budget?: bigint;
+}
+
+/** Parse an x402 decimal minor-unit amount; any fractional part is dropped. */
+function parseAmountAsBigInt(amount: string): bigint {
+  const whole = String(amount).trim().split('.')[0] ?? '';
+  if (!/^\d+$/.test(whole)) {
+    throw new Error(`Invalid payment amount: ${amount}`);
+  }
+  return BigInt(whole);
 }
 
 export interface PaymentReceipt {
@@ -156,7 +171,7 @@ function makeBudgetExceededError(
  * ```
  */
 export function createPaidFetch(config: PaidFetchConfig): typeof fetch {
-  const { spendingKey, sign, providerPublicKey, gatewayPublicKey, fetchImpl = fetch } = config;
+  const { spendingKey, sign, providerPublicKey, gatewayPublicKey, fetchImpl = fetch, budget } = config;
 
   if (!sign && !spendingKey) {
     throw new Error(

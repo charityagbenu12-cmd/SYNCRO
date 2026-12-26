@@ -8,10 +8,8 @@ import {
 } from '../src/services/v3/payment-challenge-service';
 import { spendCapService } from '../src/services/v3/spend-cap-service';
 import { unitEconomicsService } from '../src/services/v3/unit-economics-service';
-import {
-  meterReservationTracker,
-  meteredRouteRegistry,
-} from '../src/services/v3/gateway-lifecycle';
+import { meterReservationTracker } from '../src/services/v3/gateway-lifecycle';
+import { meteredRouteRegistry } from '../src/services/v3/metering-units';
 import { streamTopUpBroker } from '../src/services/v3/stream-reservation';
 
 /**

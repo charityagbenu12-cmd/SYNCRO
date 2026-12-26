@@ -28,7 +28,7 @@ import {
 } from '../src/v3/gateway-service';
 import { InMemoryProviderStore } from '../src/v3/provider-store';
 import { ScopeEnforcer } from '../src/v3/scope-enforcer';
-import { InMemoryMeter } from '../../../packages/metering/src/meter';
+import { InMemoryMeter } from '../../packages/metering/src/meter';
 import { receiptService } from '../src/v3/receipt-runtime';
 import v3GatewayRouter from '../src/routes/v3-gateway';
 
@@ -40,7 +40,7 @@ import v3GatewayRouter from '../src/routes/v3-gateway';
 function buildService(upstreamBody: () => unknown) {
   const store = new InMemoryProviderStore();
   const reader = new InMemoryAgentRegistryReader();
-  const enforcer = new ScopeEnforcer(reader, { cacheTtlMs: 0 });
+  const enforcer = new ScopeEnforcer(reader);
   const meter = new InMemoryMeter();
 
   const upstream: UpstreamCaller = {
@@ -63,19 +63,14 @@ function setupProvider(
   process.env.STELLAR_NETWORK = 'testnet';
 
   const kp = Keypair.random();
-  const prov = store.registerProvider({
+  const { provider: prov } = service.registerProvider({
     identity: 'test-provider',
     payoutAddress: kp.publicKey(),
     upstreamBaseUrl: 'https://provider.example',
     agreementTerms: 'tos:v1',
     mode: 'staging',
   });
-
-  // Manually set the challenge and verify via the service
-  const challenge = `syncro-payout:${prov.providerId}:test`;
-  prov.payoutChallenge = challenge;
-  prov.payoutVerified = false;
-  store.saveProvider(prov);
+  const { challenge } = service.createPayoutChallenge(prov.providerId);
   const sig = Buffer.from(kp.sign(Buffer.from(challenge))).toString('base64');
   service.verifyPayoutChallenge(prov.providerId, sig);
 
@@ -87,7 +82,7 @@ function setupProvider(
     unit: 'token',
     priceStroops: 1,
     maxBillableUnits: opts.maxBillableUnits,
-    quantityExtractor: '$.usage.total_tokens',
+    quantityExtractor: 'json:usage.total_tokens',
   });
 
   reader.setGrant({
@@ -356,7 +351,7 @@ describe('v3 gateway HTTP: over-limit path (#1956)', () => {
         unit: 'token',
         priceStroops: 1,
         maxBillableUnits,
-        quantityExtractor: '$.usage.total_tokens',
+        quantityExtractor: 'json:usage.total_tokens',
       })
       .expect(201);
 

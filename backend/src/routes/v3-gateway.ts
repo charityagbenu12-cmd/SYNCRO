@@ -23,6 +23,9 @@ import type { RequestWithContext } from '../middleware/requestContext';
 import { ROUTE_UNITS, calculateChargeStroops, roundBillableUnits } from '../v3/pricing';
 import { toProviderView } from '../v3/types';
 import { resolvePayoutCoolingOffMs } from '../constants/payout';
+import logger from '../config/logger';
+import { supabase } from '../config/database';
+import { PostgresDegradedUsageLog } from '../services/usage/postgres-degraded-usage-log';
 
 const degradedModeFields = {
   failMode: z.enum(['fail_open', 'fail_closed']).optional(),

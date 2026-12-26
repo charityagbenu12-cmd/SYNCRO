@@ -1,7 +1,7 @@
 import request from 'supertest';
 import express from 'express';
 import { Keypair } from '@stellar/stellar-sdk';
-import { createV3GatewayRouter, ProviderDirectory } from '../src/routes/v3/gateway';
+import { createV3GatewayRouter, ProviderDirectory, economicsChallengeNonceStore } from '../src/routes/v3/gateway';
 import { v3GatewayService } from '../src/routes/v3-gateway';
 import {
   generatePaymentChallenge,

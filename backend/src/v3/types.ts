@@ -1,6 +1,7 @@
 import type { DegradedPolicy } from '../../../packages/metering/src/degraded-admission';
 import type { RateLimitPolicy } from '../../../packages/metering/src/rate-limit';
 import type { PricingTier, RouteUnit } from './pricing';
+import type { RoutePattern } from './route-pattern';
 
 export type ProviderMode = 'staging' | 'production';
 

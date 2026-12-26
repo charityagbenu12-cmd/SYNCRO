@@ -64,7 +64,7 @@ export function attachReceiptMetadata(
   extra?: Partial<PaidResponseMetadata>,
 ): PaidResponseMetadata {
   return {
-    receipt,
+    receipt: receipt ?? undefined,
     ...extra,
   };
 }

@@ -17,6 +17,8 @@ import {
 } from './types';
 import { assertPositiveSafeInteger, ROUTE_UNITS, validatePricingSchedule, type PricingTier, type RouteUnit } from './pricing';
 import { generateProviderKey, parseProviderKey, secretMatchesHash } from './provider-credentials';
+import { compilePattern } from './route-pattern';
+export { compilePattern, type RoutePattern } from './route-pattern';
 
 /** Default rotation grace window: a superseded key keeps working for 24h. */
 export const DEFAULT_SECRET_GRACE_MS = 24 * 60 * 60 * 1000;

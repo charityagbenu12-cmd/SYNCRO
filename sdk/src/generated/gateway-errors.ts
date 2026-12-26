@@ -2,10 +2,10 @@
  * AUTO-GENERATED FILE — DO NOT EDIT
  * Source: backend/src/errors/gateway-taxonomy.json
  * Taxonomy version: 2026-09-24
- * Taxonomy hash: 704b08451357cc6598c11c169ec4b053c1d5556ec977ca72dce8578fd27e1fe3
+ * Taxonomy hash: 5bf394741f3b2c99eae7a19b2ca2315354b2db91726d61c4e21a46f6268178ed
  */
 
-export type GatewayErrorCode = 'GATEWAY_PAYMENT_REQUIRED' | 'GATEWAY_KEY_MISSING' | 'GATEWAY_KEY_INVALID' | 'GATEWAY_KEY_REVOKED' | 'GATEWAY_SCOPE_DENIED' | 'GATEWAY_GRANT_EXPIRED' | 'GATEWAY_CAP_EXCEEDED' | 'GATEWAY_CHANNEL_EXHAUSTED' | 'GATEWAY_METER_INSUFFICIENT' | 'GATEWAY_RATE_LIMITED' | 'GATEWAY_UPSTREAM_UNAVAILABLE' | 'GATEWAY_METER_DEGRADED' | 'GATEWAY_BAD_REQUEST' | 'GATEWAY_UNAUTHORIZED' | 'GATEWAY_INTERNAL';
+export type GatewayErrorCode = 'GATEWAY_PAYMENT_REQUIRED' | 'GATEWAY_KEY_MISSING' | 'GATEWAY_KEY_INVALID' | 'GATEWAY_KEY_REVOKED' | 'GATEWAY_SCOPE_DENIED' | 'GATEWAY_GRANT_EXPIRED' | 'GATEWAY_CAP_EXCEEDED' | 'GATEWAY_ADMISSION_CAP_FULL' | 'GATEWAY_CHANNEL_EXHAUSTED' | 'GATEWAY_METER_INSUFFICIENT' | 'GATEWAY_RATE_LIMITED' | 'GATEWAY_UPSTREAM_UNAVAILABLE' | 'GATEWAY_METER_DEGRADED' | 'GATEWAY_BAD_REQUEST' | 'GATEWAY_UNAUTHORIZED' | 'GATEWAY_INTERNAL';
 
 export interface GatewayErrorDetails {
   message?: string | undefined;
@@ -198,6 +198,28 @@ export class GatewayCapExceededError extends GatewaySdkError {
       retryAfterMs:
         details.retryAfterMs ?? (details.retryAfterSeconds !== undefined ? details.retryAfterSeconds * 1000 : GatewayCapExceededError.retryAfterSeconds !== undefined ? GatewayCapExceededError.retryAfterSeconds * 1000 : undefined),
       action: GatewayCapExceededError.action,
+    });
+  }
+}
+
+export class GatewayAdmissionCapFullError extends GatewaySdkError {
+  static readonly gatewayCode = 'GATEWAY_ADMISSION_CAP_FULL' as const;
+  static readonly defaultHttpStatus = 503 as const;
+  static readonly retryableByDefault = true as const;
+  static readonly action = 'wait' as const;
+  static readonly retryAfterSeconds = 1 as const;
+  static readonly supportsRetryAfterHeader = true as const;
+
+  constructor(details: GatewayErrorDetails = {}) {
+    super({
+      ...details,
+      code: GatewayAdmissionCapFullError.gatewayCode,
+      message: details.message ?? "Gateway admission rejected: capacity is temporarily full. Retry after the indicated delay.",
+      status: details.status ?? GatewayAdmissionCapFullError.defaultHttpStatus,
+      retryable: GatewayAdmissionCapFullError.retryableByDefault,
+      retryAfterMs:
+        details.retryAfterMs ?? (details.retryAfterSeconds !== undefined ? details.retryAfterSeconds * 1000 : GatewayAdmissionCapFullError.retryAfterSeconds !== undefined ? GatewayAdmissionCapFullError.retryAfterSeconds * 1000 : undefined),
+      action: GatewayAdmissionCapFullError.action,
     });
   }
 }
@@ -401,8 +423,8 @@ const ERROR_BY_HTTP_STATUS = {
   402: GatewayPaymentRequiredError,
   401: GatewayKeyMissingError,
   403: GatewayKeyRevokedError,
+  503: GatewayAdmissionCapFullError,
   429: GatewayRateLimitedError,
-  503: GatewayUpstreamUnavailableError,
   400: GatewayBadRequestError,
   500: GatewayInternalError,
 } as const;
@@ -415,6 +437,7 @@ const RETRY_DEFAULTS = {
   GATEWAY_SCOPE_DENIED: { retryable: false, supportsRetryAfter: false },
   GATEWAY_GRANT_EXPIRED: { retryable: false, supportsRetryAfter: false },
   GATEWAY_CAP_EXCEEDED: { retryable: false, supportsRetryAfter: true },
+  GATEWAY_ADMISSION_CAP_FULL: { retryable: true, supportsRetryAfter: true },
   GATEWAY_CHANNEL_EXHAUSTED: { retryable: false, supportsRetryAfter: false },
   GATEWAY_METER_INSUFFICIENT: { retryable: false, supportsRetryAfter: false },
   GATEWAY_RATE_LIMITED: { retryable: true, supportsRetryAfter: true },
@@ -433,6 +456,7 @@ export type GeneratedGatewayError =
   | GatewayScopeDeniedError
   | GatewayGrantExpiredError
   | GatewayCapExceededError
+  | GatewayAdmissionCapFullError
   | GatewayChannelExhaustedError
   | GatewayMeterInsufficientError
   | GatewayRateLimitedError

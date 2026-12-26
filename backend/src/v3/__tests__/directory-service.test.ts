@@ -3,8 +3,8 @@
  */
 
 import { DirectoryService } from '../directory-service';
-import { InMemoryProviderStore } from '../provider-store';
-import type { RegisterProviderInput } from '../types';
+import { InMemoryProviderStore, type RegisterProviderInput } from '../provider-store';
+import type { ProviderRegistration } from '../types';
 
 describe('DirectoryService', () => {
   let providerStore: InMemoryProviderStore;
@@ -23,7 +23,13 @@ describe('DirectoryService', () => {
       agreementTerms: `${identity} terms`,
       mode,
     };
-    return providerStore.registerProvider(input);
+    return providerStore.registerProvider(input).provider;
+  }
+
+  /** Mark payout verified directly; the challenge flow is covered by the gateway tests. */
+  function verifyPayout(provider: ProviderRegistration) {
+    provider.payoutVerified = true;
+    providerStore.saveProvider(provider);
   }
 
   describe('opt-in', () => {
@@ -31,8 +37,7 @@ describe('DirectoryService', () => {
       const provider = registerProvider('acme-ai');
       
       // Verify payout first (required for opt-in)
-      providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-      providerStore.completePayoutChallenge(provider.providerId, 'challenge-id', 'valid-signature');
+      verifyPayout(provider);
 
       const optIn = directory.optIn({
         providerId: provider.providerId,
@@ -74,8 +79,7 @@ describe('DirectoryService', () => {
 
     it('should update existing opt-in when called again', () => {
       const provider = registerProvider('updater');
-      providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-      providerStore.completePayoutChallenge(provider.providerId, 'ch-1', 'sig');
+      verifyPayout(provider);
 
       // First opt-in
       directory.optIn({
@@ -99,8 +103,7 @@ describe('DirectoryService', () => {
   describe('opt-out', () => {
     it('should remove provider from directory', () => {
       const provider = registerProvider('remover');
-      providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-      providerStore.completePayoutChallenge(provider.providerId, 'ch', 'sig');
+      verifyPayout(provider);
 
       directory.optIn({
         providerId: provider.providerId,
@@ -135,8 +138,7 @@ describe('DirectoryService', () => {
 
       providers.forEach(({ identity, categories, mode }) => {
         const provider = registerProvider(identity, mode);
-        providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-        providerStore.completePayoutChallenge(provider.providerId, 'ch', 'sig');
+        verifyPayout(provider);
 
         directory.optIn({
           providerId: provider.providerId,
@@ -194,8 +196,7 @@ describe('DirectoryService', () => {
 
     it('should not include opted-out providers', () => {
       const provider = registerProvider('opt-out-test');
-      providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-      providerStore.completePayoutChallenge(provider.providerId, 'ch', 'sig');
+      verifyPayout(provider);
 
       directory.optIn({
         providerId: provider.providerId,
@@ -215,8 +216,7 @@ describe('DirectoryService', () => {
   describe('getEntry', () => {
     it('should return entry for opted-in provider', () => {
       const provider = registerProvider('single-entry');
-      providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-      providerStore.completePayoutChallenge(provider.providerId, 'ch', 'sig');
+      verifyPayout(provider);
 
       directory.optIn({
         providerId: provider.providerId,
@@ -244,8 +244,7 @@ describe('DirectoryService', () => {
 
     it('should return null for opted-out provider', () => {
       const provider = registerProvider('opted-out');
-      providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-      providerStore.completePayoutChallenge(provider.providerId, 'ch', 'sig');
+      verifyPayout(provider);
 
       directory.optIn({
         providerId: provider.providerId,
@@ -266,8 +265,7 @@ describe('DirectoryService', () => {
       const provider2 = registerProvider('cat-test-2');
 
       [provider1, provider2].forEach(provider => {
-        providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-        providerStore.completePayoutChallenge(provider.providerId, 'ch', 'sig');
+        verifyPayout(provider);
       });
 
       directory.optIn({
@@ -295,8 +293,7 @@ describe('DirectoryService', () => {
   describe('stats', () => {
     it('should include uptime and route count', () => {
       const provider = registerProvider('stats-test');
-      providerStore.initiatePayoutChallenge(provider.providerId, 'G...');
-      providerStore.completePayoutChallenge(provider.providerId, 'ch', 'sig');
+      verifyPayout(provider);
 
       // Register some routes
       providerStore.registerRoute({

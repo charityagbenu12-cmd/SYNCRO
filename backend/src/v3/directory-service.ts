@@ -12,7 +12,8 @@
  */
 
 import { InMemoryProviderStore } from './provider-store';
-import type { ProviderRegistration, RegisteredRoute, RouteUnit } from './types';
+import type { ProviderRegistration, RegisteredRoute } from './types';
+import type { RouteUnit } from './pricing';
 
 /**
  * Directory entry for a single provider.

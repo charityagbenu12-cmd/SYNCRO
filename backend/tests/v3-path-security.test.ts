@@ -17,7 +17,7 @@ import {
 } from '../src/v3/gateway-service';
 import { InMemoryProviderStore } from '../src/v3/provider-store';
 import { ScopeEnforcer } from '../src/v3/scope-enforcer';
-import { InMemoryMeter } from '../../../packages/metering/src/meter';
+import { InMemoryMeter } from '../../packages/metering/src/meter';
 import { Keypair } from '@stellar/stellar-sdk';
 import express from 'express';
 import request from 'supertest';
@@ -128,7 +128,7 @@ describe('V3GatewayService.processPaidCall path validation (#1950)', () => {
 
     const store = new InMemoryProviderStore();
     const reader = new InMemoryAgentRegistryReader();
-    const enforcer = new ScopeEnforcer(reader, { cacheTtlMs: 0 });
+    const enforcer = new ScopeEnforcer(reader);
     const meter = new InMemoryMeter();
 
     const upstream: UpstreamCaller = {
@@ -142,18 +142,14 @@ describe('V3GatewayService.processPaidCall path validation (#1950)', () => {
 
     // Register a provider
     const kp = Keypair.random();
-    const prov = store.registerProvider({
+    const { provider: prov } = service.registerProvider({
       identity: 'test-provider',
       payoutAddress: kp.publicKey(),
       upstreamBaseUrl: 'https://provider.example',
       agreementTerms: 'tos:v1',
       mode: 'staging',
     });
-    // Verify payout so the provider is usable
-    const challenge = `syncro-payout:${prov.providerId}:test`;
-    prov.payoutChallenge = challenge;
-    prov.payoutVerified = false;
-    store.saveProvider(prov);
+    const { challenge } = service.createPayoutChallenge(prov.providerId);
     const sig = Buffer.from(kp.sign(Buffer.from(challenge))).toString('base64');
     service.verifyPayoutChallenge(prov.providerId, sig);
 
@@ -178,7 +174,7 @@ describe('V3GatewayService.processPaidCall path validation (#1950)', () => {
       revokedAt: null,
     });
 
-    meter.fund(agentId, 1_000_000);
+    meter.setLimit(agentId, 1_000_000);
   });
 
   beforeEach(() => {

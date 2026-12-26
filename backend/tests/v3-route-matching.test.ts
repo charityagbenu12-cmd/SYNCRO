@@ -33,7 +33,7 @@ function register(
     providerId,
     pathPattern,
     method,
-    unit: 'calls',
+    unit: 'call',
     priceStroops: 1,
     quantityExtractor: 'constant:1',
   });
