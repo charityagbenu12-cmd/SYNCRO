@@ -46,6 +46,23 @@ export {
   decodeReceiptHeader,
   verifyReceipt,
   verifyReceiptRateCardHash,
+  verifyReceipts,
+  exportReceiptBundle,
+  importReceiptBundle,
+  reconcileReceiptBundle,
+  RECEIPT_BUNDLE_FORMAT_VERSION,
+  RECEIPT_BATCH_TIME_BUDGET_MS,
+  RECEIPT_BATCH_TIME_BUDGET_COUNT,
+} from "./receipts.js";
+export type {
+  ReceiptBatchOptions,
+  ReceiptBatchItemResult,
+  ReceiptBatchResult,
+  ReceiptBundle,
+  ReceiptBundleManifest,
+  ReceiptBundleManifestInfo,
+  ReceiptBundleReconciliation,
+  ReceiptBundleTotals,
 } from "./receipts.js";
 
 export {
